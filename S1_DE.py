@@ -1,0 +1,281 @@
+import copy
+import time
+
+# import Fi as Fi
+import numpy as np
+import random
+import matplotlib.pyplot as plt
+import math
+import ii_process_ourDE as process
+import openpyxl
+from openpyxl import load_workbook
+from haversine import haversine
+import datetime
+
+dataInfo = load_workbook('D:\\ytwork\mycode\\Ablation-data\\data\\90-students.xlsx')
+nameSheet_stuPos = dataInfo["sheet1"]
+
+fitSavePath = "D:\\ytwork\mycode\\Ablation-data\\S1-DE\\90student-13school\\fit\\"
+stdSavePath = "D:\\ytwork\mycode\\Ablation-data\\S1-DE\\90student-13school\std\\"
+populSavePath = "D:\\ytwork\mycode\\Ablation-data\\S1-DE\\90student-13school\popul\\"
+solutSavePath = "D:\\ytwork\mycode\\Ablation-data\\S1-DE\\90student-13school\solution\\"
+# %%
+populNum = 50
+schoolNum = 0
+stuCount = 90
+maxIteration = 800
+testTimes = 30
+
+stuIndex = []
+stuJingdu = []
+stuWeidu = []
+stuNum = []
+
+for row in range(2, 2 + stuCount):
+    stuIndex.append(int(nameSheet_stuPos["A%d" % (row)].value))
+    stuJingdu.append(float(nameSheet_stuPos["C%d" % (row)].value))
+    stuWeidu.append(float(nameSheet_stuPos["D%d" % (row)].value))
+    stuNum.append(int(nameSheet_stuPos["E%d" % (row)].value))
+
+studentsNum = 0
+for i in range(stuCount):
+    studentsNum += stuNum[i]
+schoolNum = math.ceil(studentsNum / 360)
+
+disturbStuNum = [0 for i in range(stuCount)]
+
+maxJingdu = 0.0
+maxWeidu = 0.0
+minJingdu = 180.0
+minWeidu = 180.0
+for i in range(stuCount):
+    if stuJingdu[i] > maxJingdu:
+        maxJingdu = stuJingdu[i]
+    if stuJingdu[i] < minJingdu:
+        minJingdu = stuJingdu[i]
+    if stuWeidu[i] > maxWeidu:
+        maxWeidu = stuWeidu[i]
+    if stuWeidu[i] < minWeidu:
+        minWeidu = stuWeidu[i]
+maxJingdu = maxJingdu - 90.0
+minJingdu = minJingdu - 90.0
+
+# solution=[[temsolution, temNum, temIndexList, temNumList]]
+solution = []
+for i in range(stuCount):
+    while stuNum[i] >= 360:
+        temPos = [0.0, 0.0]
+        temNum = 360
+        temIndex = stuIndex[i]
+        temPos[0] = stuJingdu[i]
+        temPos[1] = stuWeidu[i]
+        tem = []
+        tem.append(temPos)
+        temIndexList = []
+        temIndexList.append(temIndex)
+        temNumList = []
+        temNumList.append(temNum)
+
+        temsolution = []
+        temsolution.append(tem)
+        temsolution.append(temNum)
+        temsolution.append(temIndexList)
+        temsolution.append(temNumList)
+
+        solution.append(temsolution)
+        stuNum[i] = stuNum[i] - 360
+
+stuData = []
+for i in range(len(stuIndex)):
+    tempPos = [0.0, 0.0]
+    tempPos[0] = stuJingdu[i] - 90.0
+    tempPos[1] = stuWeidu[i]
+    temp = []
+    temp.append(stuIndex[i])
+    temp.append(tempPos)
+    temp.append(stuNum[i])
+    stuData.append(temp)
+
+# solutSavePath = "D:\ytwork\mycode\DE-data\\150student-13school\solution\\"
+solutSaveName = "BestSolution.xlsx"
+sheetName = 'sheet1'
+# experimentTimes = 0
+pathsl = solutSavePath + solutSaveName
+
+for t in range(0, testTimes):
+    print(datetime.datetime.now())
+    popul = []
+    for i in range(populNum):
+        temChro = []
+        for j in range(schoolNum):
+            ranPos = [0.0, 0.0]
+            ranPos[0] = random.uniform(minJingdu, maxJingdu)
+            ranPos[1] = random.uniform(minWeidu, maxWeidu)
+            temChro.append(ranPos)
+        popul.append(temChro)
+
+    # fit
+    fitList = []
+    stdList = []
+    bestSolu = []
+    bestGroupNum = []
+    process.funcFitNoSolu(stuData, popul, populNum, stuNum, fitList, stdList, bestGroupNum)
+    trace = []
+    trace.append(np.min(fitList))
+    BESTFIT = trace[-1]
+    BTi = 0
+    fitSaveName = str(t) + "_fitValueMatrix.xlsx"
+    stdSaveName = str(t) + "_stdValueMatrix.xlsx"
+    populSaveName = str(t) + "_populValue.xlsx"
+
+    sheetName = 'sheet1'
+    pathf = fitSavePath + fitSaveName
+    wbf = openpyxl.Workbook()
+    sheetf = wbf.active
+    sheetf.title = sheetName
+    sheetf.cell(row=1, column=1, value="IterationTimes")
+    sheetf.cell(row=1, column=2, value="BestFitValues")
+    sheetf.cell(row=1, column=3, value="BestFitIndexs")
+    sheetf.cell(row=1, column=4, value="FitValues")
+    wbf.save(pathf)
+
+    paths = stdSavePath + stdSaveName
+    wbs = openpyxl.Workbook()
+    sheets = wbs.active
+    sheets.title = sheetName
+    sheets.cell(row=1, column=1, value="IterationTimes")
+    sheets.cell(row=1, column=2, value="BestStdValues")
+    sheets.cell(row=1, column=3, value="BestStdIndexs")
+    sheets.cell(row=1, column=4, value="StdValues")
+    wbs.save(paths)
+
+    pathp = populSavePath + populSaveName
+    wbp = openpyxl.Workbook()
+    sheetp = wbp.active
+    sheetp.title = sheetName
+    sheetp.cell(row=1, column=1, value="IterationTimes")
+    sheetp.cell(row=1, column=2, value="BestPopulIndex")
+    sheetp.cell(row=1, column=3, value="BestPopulFit")
+    sheetp.cell(row=1, column=4, value="SchoolIndex")
+    sheetp.cell(row=1, column=5, value="BestPopulX")
+    sheetp.cell(row=1, column=6, value="BestPopulY")
+    wbp.save(pathp)
+
+    Fi = 0.4
+    CRi = 0.1
+    paraThreshold = 10
+    thresholdCount = 0
+    thresholdIndex = 0
+    successSumOfDkg = 0.0
+    successTime = 1
+    Tit = [0.0, 0.0, 0.0, 0.0, 0.0]
+    Ut = [1.0, 0.0, 0.0, 0.0, 0.0]
+    Ait = [5.0, 5.0, 5.0, 5.0, 5.0]
+    p = [0.2, 0.2, 0.2, 0.2, 0.2]
+    thresholdIndex = np.argmin(p)
+    chooseP = 0
+    chooseI = 0
+    IsBetterSolution = 0
+    # temp=0
+    print(t)
+    for iter in range(maxIteration):
+        mutaPopul = []
+        crossPopul = [[] for i in range(populNum)]
+
+        for m in range(populNum):
+            r1 = random.sample(range(0, populNum), 1)[0]
+            while r1 == m:
+                r1 = random.sample(range(0, populNum), 1)[0]
+            r2 = random.sample(range(0, populNum), 1)[0]
+            while r2 == m or r2 == r1:
+                r2 = random.sample(range(0, populNum), 1)[0]
+            r3 = random.sample(range(0, populNum), 1)[0]
+            while r3 == m or r3 == r2 or r3 == r1:
+                r3 = random.sample(range(0, populNum), 1)[0]
+            r4 = random.sample(range(0, populNum), 1)[0]
+            while r4 == m or r4 == r3 or r4 == r2 or r4 == r1:
+                r4 = random.sample(range(0, populNum), 1)[0]
+            r5 = random.sample(range(0, populNum), 1)[0]
+            while r5 == m or r5 == r4 or r5 == r3 or r5 == r2 or r5 == r1:
+                r5 = random.sample(range(0, populNum), 1)[0]
+            l1 = [[0 for j in range(2)] for i in range(schoolNum)]
+
+            for i in range(schoolNum):
+                randNum = np.random.rand()
+                if randNum < 0.5:
+                    # DE/rand/1
+                    # v_i=x_(r,1)+F(x_(r,2)-x_(r,3))
+                    l1[i][0] = popul[r1][i][0] + Fi * (popul[r2][i][0] - popul[r3][i][0])
+                    l1[i][1] = popul[r1][i][1] + Fi * (popul[r2][i][1] - popul[r3][i][1])
+                elif randNum < 0.6:
+                    # DE/best/1
+                    # v_i=x_b+F(x_(r,1)-x_(r,2) )
+                    l1[i][0] = popul[bestGroupNum[-1]][i][0] + Fi * (popul[r1][i][0] - popul[r2][i][0])
+                    l1[i][1] = popul[bestGroupNum[-1]][i][1] + Fi * (popul[r1][i][1] - popul[r2][i][1])
+                elif randNum < 0.7:
+                    # DE/rand/2
+                    # M_k^G=Y_r1^G+F[(Y_r2^G-Y_r3^G )+(Y_r4^G-Y_r5^G )]
+                    l1[i][0] = popul[r1][i][0] + Fi * (
+                                (popul[r2][i][0] - popul[r3][i][0]) + (popul[r4][i][0] - popul[r5][i][0]))
+                    l1[i][1] = popul[r1][i][1] + Fi * (
+                                (popul[r2][i][1] - popul[r3][i][1]) + (popul[r4][i][1] - popul[r5][i][1]))
+                elif randNum < 0.8:
+                    # DE/best/2
+                    # M_k^G=Y_best^G+F[(Y_r1^G-Y_r2^G )+(Y_r3^G-Y_r4^G )]
+                    l1[i][0] = popul[bestGroupNum[-1]][i][0] + Fi * (
+                                (popul[r1][i][0] - popul[r2][i][0]) + (popul[r3][i][0] - popul[r4][i][0]))
+                    l1[i][1] = popul[bestGroupNum[-1]][i][1] + Fi * (
+                                (popul[r1][i][1] - popul[r2][i][1]) + (popul[r3][i][1] - popul[r4][i][1]))
+                elif randNum < 0.9:
+                    # DE/rand-to-current/1
+                    # v_i=x_i+F[(x_(r,1)-x_i )+(x_(r,2)-x_(r,3) )]
+                    l1[i][0] = popul[m][i][0] + Fi * (
+                            (popul[r1][i][0] - popul[m][i][0]) + (popul[r2][i][0] - popul[r3][i][0]))
+                    l1[i][1] = popul[m][i][1] + Fi * (
+                            (popul[r1][i][1] - popul[m][i][1]) + (popul[r2][i][1] - popul[r3][i][1]))
+                else:
+                    # DE/current-to-best/1
+                    # M_k^G=Y_k^G+F[(Y_best^G-Y_k^G )+(Y_r1^G-Y_r2^G )]
+                    l1[i][0] = popul[m][i][0] + Fi * (
+                            (popul[bestGroupNum[-1]][i][0] - popul[m][i][0]) + (popul[r1][i][0] - popul[r2][i][0]))
+                    l1[i][1] = popul[m][i][1] + Fi * (
+                            (popul[bestGroupNum[-1]][i][1] - popul[m][i][1]) + (popul[r1][i][1] - popul[r2][i][1]))
+            mutaPopul.append(l1)
+
+        r = random.sample(range(0, populNum), 1)[0]
+        for j in range(schoolNum):  #
+            cr = np.random.rand()  # 0-1
+            tem = []
+            if cr <= CRi or j == r:
+                for k in range(populNum):
+                    crossPopul[k].append(mutaPopul[k][j])
+            else:
+                for k in range(populNum):
+                    crossPopul[k].append(popul[k][j])
+        for j in range(populNum):
+            for m in range(schoolNum):
+                if crossPopul[j][m][0] < minJingdu or crossPopul[j][m][0] > maxJingdu:
+                    crossPopul[j][m][0] = np.random.rand() * (
+                            maxJingdu - minJingdu) + minJingdu
+                if crossPopul[j][m][1] < minWeidu or crossPopul[j][m][1] > maxWeidu:
+                    crossPopul[j][m][1] = np.random.rand() * (maxWeidu - minWeidu) + minWeidu
+
+        crossFit = []
+        crossStd = []
+        process.funcFitNoSolu(stuData, crossPopul, populNum, stuNum, crossFit, crossStd, bestGroupNum)
+        betterNum = 0
+        for m in range(populNum):
+            if crossFit[m] < fitList[m]:
+                betterNum += 1
+                popul[m].clear()
+                popul[m] = copy.deepcopy(crossPopul[m])
+
+        if betterNum > 0 or iter == maxIteration - 1:
+            fitList.clear()
+            stdList.clear()
+            if iter < maxIteration - 1:
+                process.funcFitNoSolu(stuData, popul, populNum, stuNum, fitList, stdList, bestGroupNum)
+            else:
+                process.funcFitWithSolu(stuData, popul, populNum, stuNum, fitList, stdList, pathsl, sheetName,
+                                        t)
+        trace.append(np.min(fitList))
